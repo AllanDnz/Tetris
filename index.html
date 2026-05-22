@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tetris</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell" aria-label="Jogo Tetris">
+      <section class="play-area">
+        <canvas id="board" width="300" height="600" aria-label="Campo de jogo"></canvas>
+        <div id="game-over" class="game-over hidden" role="status" aria-live="polite">
+          <h1>Fim de jogo</h1>
+          <button id="restart-button" type="button">Reiniciar</button>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="Informacoes do jogo">
+        <div class="brand">
+          <h1>Tetris</h1>
+          <p>Complete linhas e segure o ritmo.</p>
+        </div>
+
+        <div class="next-piece">
+          <h2>Proxima</h2>
+          <canvas id="next" width="120" height="120" aria-label="Proxima peca"></canvas>
+        </div>
+
+        <dl class="scoreboard">
+          <div>
+            <dt>Pontos</dt>
+            <dd id="score">0</dd>
+          </div>
+          <div>
+            <dt>Linhas</dt>
+            <dd id="lines">0</dd>
+          </div>
+          <div>
+            <dt>Nivel</dt>
+            <dd id="level">1</dd>
+          </div>
+        </dl>
+
+        <div class="controls">
+          <h2>Controles</h2>
+          <p><kbd>A</kbd>/<kbd>←</kbd> esquerda</p>
+          <p><kbd>D</kbd>/<kbd>→</kbd> direita</p>
+          <p><kbd>S</kbd>/<kbd>↓</kbd> acelerar</p>
+          <p><kbd>W</kbd>/<kbd>↑</kbd> rotacionar</p>
+          <p><kbd>Espaco</kbd> queda rapida</p>
+        </div>
+      </aside>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
