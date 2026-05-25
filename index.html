@@ -7,38 +7,12 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div id="menu-screen" class="screen-overlay">
-      <section class="screen-panel" aria-label="Menu inicial">
-        <h1>Tetris</h1>
-        <p>Complete linhas, suba de nivel e tente entrar no top 5.</p>
-        <div class="menu-actions">
-          <button id="start-button" type="button">Iniciar partida</button>
-          <button id="ranking-button" class="secondary-button" type="button">Visualizar ranking</button>
-        </div>
-      </section>
-    </div>
-
-    <div id="ranking-screen" class="screen-overlay hidden">
-      <section class="screen-panel" aria-label="Ranking">
-        <h1>Top 5</h1>
-        <ol id="ranking-list" class="ranking-list"></ol>
-        <div class="menu-actions">
-          <button id="ranking-start-button" type="button">Iniciar partida</button>
-          <button id="ranking-back-button" class="secondary-button" type="button">Voltar</button>
-        </div>
-      </section>
-    </div>
-
     <main class="game-shell" aria-label="Jogo Tetris">
       <section class="play-area">
         <canvas id="board" width="300" height="600" aria-label="Campo de jogo"></canvas>
         <div id="game-over" class="game-over hidden" role="status" aria-live="polite">
           <h1>Fim de jogo</h1>
-          <p id="game-over-message">Sua pontuacao foi 0.</p>
-          <div class="game-over-actions">
-            <button id="restart-button" type="button">Jogar novamente</button>
-            <button id="menu-button" class="secondary-button" type="button">Menu</button>
-          </div>
+          <button id="restart-button" type="button">Reiniciar</button>
         </div>
       </section>
 
@@ -65,10 +39,6 @@
           <div>
             <dt>Nivel</dt>
             <dd id="level">1</dd>
-          </div>
-          <div class="ranking-target">
-            <dt>Ranking</dt>
-            <dd id="ranking-target">--</dd>
           </div>
         </dl>
 
