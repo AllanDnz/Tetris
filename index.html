@@ -13,6 +13,7 @@
         <p>Complete linhas, suba de nivel e tente entrar no top 5.</p>
         <div class="menu-actions">
           <button id="start-button" type="button">Iniciar partida</button>
+          <button id="coop-button" type="button">Jogar co-op</button>
           <button id="ranking-button" class="secondary-button" type="button">Visualizar ranking</button>
         </div>
       </section>
@@ -28,6 +29,94 @@
         </div>
       </section>
     </div>
+
+    <main id="coop-screen" class="coop-shell hidden" aria-label="Jogo Tetris cooperativo">
+      <section class="coop-player">
+        <div id="coop-wrap-1" class="coop-board-wrap">
+          <canvas id="coop-board-1" width="300" height="600" aria-label="Campo do jogador 1"></canvas>
+          <img id="fuuu-1" class="meme-burst hidden" src="assets/fuuuuMeme.png" alt="" />
+          <img id="megusta-1" class="meme-burst hidden" src="assets/meGusta.jpg" alt="" />
+          <div id="coop-over-1" class="game-over hidden" role="status" aria-live="polite">
+            <h1>Perdeu</h1>
+          </div>
+        </div>
+
+        <aside class="side-panel coop-panel" aria-label="Informacoes do jogador 1">
+          <div class="brand">
+            <h1>Jogador 1</h1>
+            <p id="coop-status-1">WASD</p>
+          </div>
+          <div class="next-piece">
+            <h2>Proxima</h2>
+            <canvas id="coop-next-1" width="120" height="120" aria-label="Proxima peca do jogador 1"></canvas>
+          </div>
+          <dl class="scoreboard">
+            <div>
+              <dt>Pontos</dt>
+              <dd id="coop-score-1">0</dd>
+            </div>
+            <div>
+              <dt>Linhas</dt>
+              <dd id="coop-lines-1">0</dd>
+            </div>
+          </dl>
+          <div class="controls">
+            <h2>Controles</h2>
+            <p><kbd>A</kbd> esquerda</p>
+            <p><kbd>D</kbd> direita</p>
+            <p><kbd>S</kbd> acelerar</p>
+            <p><kbd>W</kbd> rotacionar</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="coop-player">
+        <div id="coop-wrap-2" class="coop-board-wrap">
+          <canvas id="coop-board-2" width="300" height="600" aria-label="Campo do jogador 2"></canvas>
+          <img id="fuuu-2" class="meme-burst hidden" src="assets/fuuuuMeme.png" alt="" />
+          <img id="megusta-2" class="meme-burst hidden" src="assets/meGusta.jpg" alt="" />
+          <div id="coop-over-2" class="game-over hidden" role="status" aria-live="polite">
+            <h1>Perdeu</h1>
+          </div>
+        </div>
+
+        <aside class="side-panel coop-panel" aria-label="Informacoes do jogador 2">
+          <div class="brand">
+            <h1>Jogador 2</h1>
+            <p id="coop-status-2">Setinhas</p>
+          </div>
+          <div class="next-piece">
+            <h2>Proxima</h2>
+            <canvas id="coop-next-2" width="120" height="120" aria-label="Proxima peca do jogador 2"></canvas>
+          </div>
+          <dl class="scoreboard">
+            <div>
+              <dt>Pontos</dt>
+              <dd id="coop-score-2">0</dd>
+            </div>
+            <div>
+              <dt>Linhas</dt>
+              <dd id="coop-lines-2">0</dd>
+            </div>
+          </dl>
+          <div class="controls">
+            <h2>Controles</h2>
+            <p><kbd>Left</kbd> esquerda</p>
+            <p><kbd>Right</kbd> direita</p>
+            <p><kbd>Down</kbd> acelerar</p>
+            <p><kbd>Up</kbd> rotacionar</p>
+          </div>
+        </aside>
+      </section>
+
+      <div id="coop-result" class="coop-result hidden" role="status" aria-live="polite">
+        <h1 id="coop-result-title">Fim de jogo</h1>
+        <div class="game-over-actions">
+          <button id="coop-restart-button" type="button">Jogar novamente</button>
+          <button id="coop-menu-button" class="secondary-button" type="button">Menu</button>
+        </div>
+      </div>
+    </main>
 
     <main class="game-shell" aria-label="Jogo Tetris">
       <section class="play-area">

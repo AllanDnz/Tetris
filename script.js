@@ -8,6 +8,10 @@ const MAX_RANKING_ITEMS = 5;
 const ATTRACT_DELAY = 10000;
 const ATTRACT_DEMO_DURATION = 12000;
 const ATTRACT_RANKING_DURATION = 6000;
+const ATTACK_MEME_DURATION = 2000;
+const LINE_EFFECT_DURATION = 520;
+const TROLL_FACE_SRC = "assets/troll_face.jpg";
+const ATTACK_AUDIO_SRC = "assets/scream-of-incomprehensible-agony.mp3";
 
 const COLORS = {
   I: "#4cc9f0",
@@ -17,6 +21,7 @@ const COLORS = {
   S: "#43aa8b",
   T: "#b5179e",
   Z: "#f94144",
+  X: "#596171",
 };
 
 const TETROMINOES = {
@@ -76,6 +81,20 @@ const rankingButton = document.getElementById("ranking-button");
 const rankingStartButton = document.getElementById("ranking-start-button");
 const rankingBackButton = document.getElementById("ranking-back-button");
 const rankingListEl = document.getElementById("ranking-list");
+const soloGameShell = document.querySelector(".game-shell");
+const coopScreen = document.getElementById("coop-screen");
+const coopButton = document.getElementById("coop-button");
+const coopRestartButton = document.getElementById("coop-restart-button");
+const coopMenuButton = document.getElementById("coop-menu-button");
+const coopResult = document.getElementById("coop-result");
+const coopResultTitle = document.getElementById("coop-result-title");
+const trollFaceImage = typeof Image !== "undefined" ? new Image() : { complete: false };
+trollFaceImage.src = TROLL_FACE_SRC;
+const attackAudio =
+  typeof Audio !== "undefined"
+    ? new Audio(ATTACK_AUDIO_SRC)
+    : { currentTime: 0, volume: 0, play: () => Promise.resolve() };
+attackAudio.volume = 0.85;
 
 let board;
 let currentPiece;
@@ -96,6 +115,15 @@ let attractDemoStartedAt;
 let demoTargetX;
 let demoRotationCount;
 let animationId;
+let coopPlayers;
+let coopRunning;
+let coopAnimationId;
+let coopLastTime;
+let soloLineEffects;
+let audioContext;
+let musicTimerId;
+let musicGain;
+let musicStarted;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY));
@@ -116,12 +144,15 @@ function randomPiece() {
 
 function startGame(options = {}) {
   const demo = Boolean(options.demo);
+  unlockAudio();
+  stopCoopGame();
   cancelAnimationFrame(animationId);
   clearTimeout(attractTimerId);
   clearTimeout(attractPhaseTimerId);
   board = createBoard();
   currentPiece = randomPiece();
   nextPiece = randomPiece();
+  soloLineEffects = [];
   score = 0;
   lines = 0;
   level = 1;
@@ -133,6 +164,8 @@ function startGame(options = {}) {
   attractMode = demo;
   attractDemoStartedAt = demo ? performance.now() : 0;
   chooseDemoMove();
+  soloGameShell.classList.remove("hidden");
+  coopScreen.classList.add("hidden");
   menuScreen.classList.add("hidden");
   rankingScreen.classList.add("hidden");
   gameOverEl.classList.add("hidden");
@@ -260,9 +293,11 @@ function lockPiece() {
 
 function clearLines() {
   let cleared = 0;
+  const clearedRows = [];
 
   for (let y = ROWS - 1; y >= 0; y -= 1) {
     if (board[y].every((cell) => cell !== EMPTY)) {
+      clearedRows.push(y);
       board.splice(y, 1);
       board.unshift(Array(COLS).fill(EMPTY));
       cleared += 1;
@@ -271,6 +306,8 @@ function clearLines() {
   }
 
   if (cleared > 0) {
+    addLineClearEffects(soloLineEffects, clearedRows);
+    playBlip(520, 0.08, "triangle");
     lines += cleared;
     addScore([0, 100, 300, 500, 800][cleared] * level);
     level = Math.floor(lines / 10) + 1;
@@ -380,10 +417,12 @@ function randomInteger(min, max) {
 }
 
 function draw() {
+  const now = performance.now();
   boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
   drawBoardBackground();
   drawMatrix(boardCtx, board, 0, 0, BLOCK);
   drawMatrix(boardCtx, currentPiece.matrix, currentPiece.x, currentPiece.y, BLOCK, currentPiece.type);
+  drawLineClearEffects(boardCtx, soloLineEffects, now);
   drawNextPiece();
 }
 
@@ -422,6 +461,16 @@ function drawMatrix(ctx, matrix, offsetX, offsetY, size, forcedType = null) {
 }
 
 function drawBlock(ctx, x, y, size, color) {
+  if (color === COLORS.X && trollFaceImage.complete) {
+    ctx.fillStyle = "#f5f5f5";
+    ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+    ctx.drawImage(trollFaceImage, x + 2, y + 2, size - 4, size - 4);
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+    return;
+  }
+
   ctx.fillStyle = color;
   ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
   ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
@@ -429,6 +478,87 @@ function drawBlock(ctx, x, y, size, color) {
   ctx.strokeStyle = "rgba(0, 0, 0, 0.32)";
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+  drawFunnyTetrominoFace(ctx, x, y, size, color);
+}
+
+function drawFunnyTetrominoFace(ctx, x, y, size, color) {
+  if (size < 18) {
+    return;
+  }
+
+  const cx = x + size / 2;
+  const eyeY = y + size * 0.42;
+  const eyeOffset = size * 0.18;
+  const radius = Math.max(2, size * 0.08);
+
+  ctx.save();
+  ctx.fillStyle = "#fffdf5";
+  ctx.beginPath();
+  ctx.arc(cx - eyeOffset, eyeY, radius, 0, Math.PI * 2);
+  ctx.arc(cx + eyeOffset, eyeY, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#151515";
+  ctx.beginPath();
+  const wobble = color.charCodeAt(1) % 3;
+  ctx.arc(cx - eyeOffset + wobble, eyeY + 1, radius * 0.45, 0, Math.PI * 2);
+  ctx.arc(cx + eyeOffset - wobble, eyeY + 1, radius * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#111";
+  ctx.lineWidth = Math.max(1.4, size * 0.07);
+  ctx.beginPath();
+  ctx.arc(cx, y + size * 0.58, size * 0.18, 0.1, Math.PI - 0.1);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x + size * 0.22, y + size * 0.24);
+  ctx.lineTo(x + size * 0.4, y + size * 0.18);
+  ctx.moveTo(x + size * 0.6, y + size * 0.18);
+  ctx.lineTo(x + size * 0.78, y + size * 0.24);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function addLineClearEffects(effects, rows) {
+  const startedAt = performance.now();
+  rows.forEach((row, index) => {
+    effects.push({
+      row,
+      startedAt: startedAt + index * 35,
+      text: ["POW!", "LIMPOU!", "HAHA!", "COMBO!"][index % 4],
+    });
+  });
+}
+
+function drawLineClearEffects(ctx, effects, now) {
+  for (let i = effects.length - 1; i >= 0; i -= 1) {
+    const effect = effects[i];
+    const progress = (now - effect.startedAt) / LINE_EFFECT_DURATION;
+
+    if (progress >= 1) {
+      effects.splice(i, 1);
+      continue;
+    }
+
+    const alpha = Math.sin(progress * Math.PI);
+    const y = effect.row * BLOCK + BLOCK / 2;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#fff7a8";
+    ctx.fillRect(0, effect.row * BLOCK + 6, COLS * BLOCK, BLOCK - 12);
+    ctx.fillStyle = "#111318";
+    ctx.font = "800 22px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.translate(COLS * BLOCK / 2, y);
+    ctx.rotate((progress - 0.5) * 0.16);
+    ctx.fillText(effect.text, 0, 0);
+    ctx.restore();
+  }
 }
 
 function drawNextPiece() {
@@ -444,7 +574,78 @@ function drawNextPiece() {
   drawMatrix(nextCtx, matrix, offsetX, offsetY, NEXT_BLOCK, nextPiece.type);
 }
 
+function unlockAudio() {
+  const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!AudioContextClass) {
+    return;
+  }
+
+  if (!audioContext) {
+    audioContext = new AudioContextClass();
+  }
+
+  if (audioContext.state === "suspended") {
+    audioContext.resume();
+  }
+
+  if (!musicStarted) {
+    startBackgroundMusic();
+  }
+}
+
+function startBackgroundMusic() {
+  if (!audioContext || musicStarted) {
+    return;
+  }
+
+  musicStarted = true;
+  musicGain = audioContext.createGain();
+  musicGain.gain.value = 0.035;
+  musicGain.connect(audioContext.destination);
+
+  const notes = [196, 247, 294, 247, 330, 294, 247, 220];
+  let index = 0;
+
+  musicTimerId = setInterval(() => {
+    playTone(notes[index % notes.length], 0.1, "square", musicGain);
+    index += 1;
+  }, 190);
+}
+
+function playBlip(frequency = 440, duration = 0.08, type = "sine") {
+  if (!audioContext || audioContext.state !== "running") {
+    return;
+  }
+
+  playTone(frequency, duration, type);
+}
+
+function playTone(frequency, duration, type, output = null) {
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const destination = output || audioContext.destination;
+
+  oscillator.type = type;
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.001, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.09, audioContext.currentTime + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+  oscillator.connect(gain);
+  gain.connect(destination);
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + duration + 0.02);
+}
+
+function playAttackAudio() {
+  attackAudio.currentTime = 0;
+  attackAudio.play().catch(() => {});
+}
+
 document.addEventListener("keydown", (event) => {
+  if (coopRunning) {
+    return;
+  }
+
   if (attractMode) {
     return;
   }
@@ -565,11 +766,14 @@ function renderRanking() {
 function showMenu() {
   cancelAnimationFrame(animationId);
   clearTimeout(attractPhaseTimerId);
+  stopCoopGame();
   gameRunning = false;
   gameOver = false;
   attractMode = false;
   gameOverEl.classList.add("hidden");
   rankingScreen.classList.add("hidden");
+  coopScreen.classList.add("hidden");
+  soloGameShell.classList.remove("hidden");
   menuScreen.classList.remove("hidden");
   board = createBoard();
   currentPiece = null;
@@ -584,6 +788,8 @@ function showMenu() {
 
 function showRanking() {
   renderRanking();
+  coopScreen.classList.add("hidden");
+  soloGameShell.classList.remove("hidden");
   menuScreen.classList.add("hidden");
   rankingScreen.classList.remove("hidden");
   scheduleAttractMode();
@@ -592,7 +798,7 @@ function showRanking() {
 function scheduleAttractMode() {
   clearTimeout(attractTimerId);
 
-  if (gameRunning) {
+  if (gameRunning || coopRunning) {
     return;
   }
 
@@ -628,10 +834,412 @@ function handleUserInteraction(event) {
     return;
   }
 
-  if (!gameRunning) {
+  if (!gameRunning && !coopRunning) {
     scheduleAttractMode();
   }
 }
+
+function createCoopPlayer(number, controls) {
+  const boardElement = document.getElementById(`coop-board-${number}`);
+  const nextElement = document.getElementById(`coop-next-${number}`);
+
+  return {
+    number,
+    controls,
+    board: createBoard(),
+    currentPiece: randomPiece(),
+    nextPiece: randomPiece(),
+    score: 0,
+    lines: 0,
+    dropCounter: 0,
+    dropInterval: 850,
+    gameOver: false,
+    lineEffects: [],
+    memeTimerId: null,
+    boardCanvas: boardElement,
+    boardCtx: boardElement.getContext("2d"),
+    wrapEl: document.getElementById(`coop-wrap-${number}`),
+    nextCanvas: nextElement,
+    nextCtx: nextElement.getContext("2d"),
+    scoreEl: document.getElementById(`coop-score-${number}`),
+    linesEl: document.getElementById(`coop-lines-${number}`),
+    statusEl: document.getElementById(`coop-status-${number}`),
+    overEl: document.getElementById(`coop-over-${number}`),
+    memeEl: document.getElementById(`fuuu-${number}`),
+    meGustaEl: document.getElementById(`megusta-${number}`),
+  };
+}
+
+function startCoopGame() {
+  unlockAudio();
+  cancelAnimationFrame(animationId);
+  clearTimeout(attractTimerId);
+  clearTimeout(attractPhaseTimerId);
+  gameRunning = false;
+  gameOver = false;
+  attractMode = false;
+  coopRunning = true;
+  coopLastTime = 0;
+  coopPlayers = [
+    createCoopPlayer(1, {
+      left: "a",
+      right: "d",
+      down: "s",
+      rotate: "w",
+    }),
+    createCoopPlayer(2, {
+      left: "arrowleft",
+      right: "arrowright",
+      down: "arrowdown",
+      rotate: "arrowup",
+    }),
+  ];
+
+  menuScreen.classList.add("hidden");
+  rankingScreen.classList.add("hidden");
+  gameOverEl.classList.add("hidden");
+  soloGameShell.classList.add("hidden");
+  coopScreen.classList.remove("hidden");
+  coopResult.classList.add("hidden");
+  coopPlayers.forEach((player) => {
+    clearTimeout(player.memeTimerId);
+    player.wrapEl.classList.remove("shake");
+    player.memeEl.classList.add("hidden");
+    player.memeEl.classList.remove("active");
+    player.meGustaEl.classList.add("hidden");
+    player.meGustaEl.classList.remove("active");
+    player.overEl.classList.add("hidden");
+    updateCoopHud(player);
+    drawCoopPlayer(player);
+  });
+  coopAnimationId = requestAnimationFrame(updateCoopGame);
+}
+
+function stopCoopGame() {
+  cancelAnimationFrame(coopAnimationId);
+  coopRunning = false;
+}
+
+function updateCoopGame(time = 0) {
+  if (!coopRunning) {
+    return;
+  }
+
+  const delta = time - coopLastTime;
+  coopLastTime = time;
+
+  coopPlayers.forEach((player) => {
+    if (player.gameOver) {
+      return;
+    }
+
+    player.dropCounter += delta;
+    if (player.dropCounter > player.dropInterval) {
+      coopSoftDrop(player);
+    }
+
+    drawCoopPlayer(player);
+  });
+
+  coopAnimationId = requestAnimationFrame(updateCoopGame);
+}
+
+function coopMovePiece(player, direction) {
+  player.currentPiece.x += direction;
+
+  if (coopCollides(player, player.currentPiece)) {
+    player.currentPiece.x -= direction;
+  }
+}
+
+function coopSoftDrop(player) {
+  player.currentPiece.y += 1;
+
+  if (coopCollides(player, player.currentPiece)) {
+    player.currentPiece.y -= 1;
+    coopLockPiece(player);
+    const cleared = coopClearLines(player);
+    if (cleared >= 2) {
+      const opponent = getOpponent(player);
+      disableOpponentLine(opponent);
+      triggerCoopAttackEffects(opponent, "victim");
+      triggerCoopAttackEffects(player, "attacker");
+    }
+    coopSpawnPiece(player);
+  }
+
+  player.dropCounter = 0;
+}
+
+function coopRotatePiece(player) {
+  const original = player.currentPiece.matrix;
+  const originalX = player.currentPiece.x;
+  player.currentPiece.matrix = rotateMatrix(player.currentPiece.matrix);
+
+  const kicks = [0, -1, 1, -2, 2];
+  for (const kick of kicks) {
+    player.currentPiece.x = originalX + kick;
+    if (!coopCollides(player, player.currentPiece)) {
+      return;
+    }
+  }
+
+  player.currentPiece.matrix = original;
+  player.currentPiece.x = originalX;
+}
+
+function coopCollides(player, piece) {
+  for (let y = 0; y < piece.matrix.length; y += 1) {
+    for (let x = 0; x < piece.matrix[y].length; x += 1) {
+      if (!piece.matrix[y][x]) {
+        continue;
+      }
+
+      const boardX = piece.x + x;
+      const boardY = piece.y + y;
+
+      if (boardX < 0 || boardX >= COLS || boardY >= ROWS) {
+        return true;
+      }
+
+      if (boardY >= 0 && player.board[boardY][boardX] !== EMPTY) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function coopLockPiece(player) {
+  player.currentPiece.matrix.forEach((row, y) => {
+    row.forEach((value, x) => {
+      if (!value) {
+        return;
+      }
+
+      const boardY = player.currentPiece.y + y;
+      const boardX = player.currentPiece.x + x;
+      if (boardY >= 0) {
+        player.board[boardY][boardX] = player.currentPiece.type;
+      }
+    });
+  });
+}
+
+function coopClearLines(player) {
+  let cleared = 0;
+  const clearedRows = [];
+
+  for (let y = ROWS - 1; y >= 0; y -= 1) {
+    const fullLine = player.board[y].every((cell) => cell !== EMPTY);
+    const disabledLine = player.board[y].every((cell) => cell === "X");
+
+    if (fullLine && !disabledLine) {
+      clearedRows.push(y);
+      player.board.splice(y, 1);
+      player.board.unshift(Array(COLS).fill(EMPTY));
+      cleared += 1;
+      y += 1;
+    }
+  }
+
+  if (cleared > 0) {
+    addLineClearEffects(player.lineEffects, clearedRows);
+    playBlip(620 + cleared * 80, 0.09, "sawtooth");
+    player.lines += cleared;
+    player.score += [0, 100, 300, 500, 800][cleared];
+    updateCoopHud(player);
+  }
+
+  return cleared;
+}
+
+function disableOpponentLine(player) {
+  if (!player || player.gameOver) {
+    return;
+  }
+
+  const targetY = findLowestActiveLine(player);
+  if (targetY === -1) {
+    endCoopPlayer(player);
+    return;
+  }
+
+  player.board[targetY] = Array(COLS).fill("X");
+
+  if (coopCollides(player, player.currentPiece)) {
+    endCoopPlayer(player);
+  }
+
+  drawCoopPlayer(player);
+}
+
+function triggerCoopAttackEffects(player, role = "victim") {
+  if (!player) {
+    return;
+  }
+
+  if (role === "victim") {
+    playAttackAudio();
+  }
+
+  const memeEl = role === "attacker" ? player.meGustaEl : player.memeEl;
+  player.wrapEl.classList.remove("shake");
+  void player.wrapEl.offsetWidth;
+  player.wrapEl.classList.add("shake");
+  memeEl.classList.remove("hidden");
+  memeEl.classList.remove("active");
+  void memeEl.offsetWidth;
+  memeEl.classList.add("active");
+  clearTimeout(player.memeTimerId);
+  player.memeTimerId = setTimeout(() => {
+    memeEl.classList.add("hidden");
+    memeEl.classList.remove("active");
+    player.wrapEl.classList.remove("shake");
+  }, ATTACK_MEME_DURATION);
+}
+
+function findLowestActiveLine(player) {
+  for (let y = ROWS - 1; y >= 0; y -= 1) {
+    if (!player.board[y].every((cell) => cell === "X")) {
+      return y;
+    }
+  }
+
+  return -1;
+}
+
+function coopSpawnPiece(player) {
+  player.currentPiece = player.nextPiece;
+  player.nextPiece = randomPiece();
+
+  if (coopCollides(player, player.currentPiece)) {
+    endCoopPlayer(player);
+  }
+
+  updateCoopHud(player);
+}
+
+function endCoopPlayer(player) {
+  player.gameOver = true;
+  player.statusEl.textContent = "Sem espaco";
+  player.overEl.classList.remove("hidden");
+
+  const opponent = getOpponent(player);
+  if (opponent && !opponent.gameOver) {
+    finishCoopGame(`Jogador ${opponent.number} venceu`);
+  } else {
+    finishCoopGame("Empate");
+  }
+}
+
+function finishCoopGame(message) {
+  coopRunning = false;
+  cancelAnimationFrame(coopAnimationId);
+  coopResultTitle.textContent = message;
+  coopResult.classList.remove("hidden");
+  scheduleAttractMode();
+}
+
+function getOpponent(player) {
+  return coopPlayers.find((candidate) => candidate !== player);
+}
+
+function updateCoopHud(player) {
+  player.scoreEl.textContent = player.score.toString();
+  player.linesEl.textContent = player.lines.toString();
+
+  if (!player.gameOver) {
+    player.statusEl.textContent = player.number === 1 ? "WASD" : "Setinhas";
+  }
+}
+
+function drawCoopPlayer(player) {
+  const now = performance.now();
+  player.boardCtx.clearRect(0, 0, player.boardCanvas.width, player.boardCanvas.height);
+  drawBoardBackgroundFor(player.boardCtx, player.boardCanvas);
+  drawMatrix(player.boardCtx, player.board, 0, 0, BLOCK);
+
+  if (!player.gameOver) {
+    drawMatrix(
+      player.boardCtx,
+      player.currentPiece.matrix,
+      player.currentPiece.x,
+      player.currentPiece.y,
+      BLOCK,
+      player.currentPiece.type,
+    );
+  }
+
+  drawLineClearEffects(player.boardCtx, player.lineEffects, now);
+  drawCoopNextPiece(player);
+}
+
+function drawCoopNextPiece(player) {
+  player.nextCtx.clearRect(0, 0, player.nextCanvas.width, player.nextCanvas.height);
+  player.nextCtx.fillStyle = "#111720";
+  player.nextCtx.fillRect(0, 0, player.nextCanvas.width, player.nextCanvas.height);
+
+  const matrix = player.nextPiece.matrix;
+  const width = matrix[0].length * NEXT_BLOCK;
+  const height = matrix.length * NEXT_BLOCK;
+  const offsetX = Math.floor((player.nextCanvas.width - width) / 2 / NEXT_BLOCK);
+  const offsetY = Math.floor((player.nextCanvas.height - height) / 2 / NEXT_BLOCK);
+  drawMatrix(player.nextCtx, matrix, offsetX, offsetY, NEXT_BLOCK, player.nextPiece.type);
+}
+
+function drawBoardBackgroundFor(ctx, canvas) {
+  ctx.fillStyle = "#0d1117";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+  ctx.lineWidth = 1;
+
+  for (let x = 0; x <= COLS; x += 1) {
+    ctx.beginPath();
+    ctx.moveTo(x * BLOCK, 0);
+    ctx.lineTo(x * BLOCK, ROWS * BLOCK);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y <= ROWS; y += 1) {
+    ctx.beginPath();
+    ctx.moveTo(0, y * BLOCK);
+    ctx.lineTo(COLS * BLOCK, y * BLOCK);
+    ctx.stroke();
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (!coopRunning) {
+    return;
+  }
+
+  const key = event.key.toLowerCase();
+  const player = coopPlayers.find((candidate) => Object.values(candidate.controls).includes(key));
+
+  if (!player || player.gameOver) {
+    return;
+  }
+
+  event.preventDefault();
+
+  if (key === player.controls.left) {
+    coopMovePiece(player, -1);
+  } else if (key === player.controls.right) {
+    coopMovePiece(player, 1);
+  } else if (key === player.controls.down) {
+    coopSoftDrop(player);
+    if (!player.gameOver) {
+      player.score += 1;
+      updateCoopHud(player);
+    }
+  } else if (key === player.controls.rotate) {
+    coopRotatePiece(player);
+  }
+
+  drawCoopPlayer(player);
+});
 
 function drawIdleBoard() {
   boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
@@ -644,6 +1252,9 @@ function drawIdleBoard() {
 restartButton.addEventListener("click", startGame);
 menuButton.addEventListener("click", showMenu);
 startButton.addEventListener("click", startGame);
+coopButton.addEventListener("click", startCoopGame);
+coopRestartButton.addEventListener("click", startCoopGame);
+coopMenuButton.addEventListener("click", showMenu);
 rankingButton.addEventListener("click", showRanking);
 rankingStartButton.addEventListener("click", startGame);
 rankingBackButton.addEventListener("click", () => {
